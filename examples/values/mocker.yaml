@@ -1,0 +1,5 @@
+# Dynamo mocker: behaves like a model (OpenAI API, streaming, token counts) without a GPU. Runs on the general-purpose
+# node pool. Good for checking the whole path (ALB -> AI Gateway -> Dynamo) and for the smoke test.
+model: mocker-demo
+workers:
+  replicas: 1

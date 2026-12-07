@@ -1,0 +1,18 @@
+# EKS Auto Mode NodeClass for GPU nodes: same subnets and security group as the built-in default NodeClass.
+apiVersion: eks.amazonaws.com/v1
+kind: NodeClass
+metadata:
+  name: ${name}
+spec:
+  role: ${node_role}
+  subnetSelectorTerms:
+    - tags:
+        kubernetes.io/role/internal-elb: "1"
+  securityGroupSelectorTerms:
+    - tags:
+        aws:eks:cluster-name: ${cluster_name}
+%{ if capacity_reservation_id != "" ~}
+  # Capacity Block: Auto Mode only uses a Capacity Block when the NodeClass selects it explicitly.
+  capacityReservationSelectorTerms:
+    - id: ${capacity_reservation_id}
+%{ endif ~}

@@ -1,0 +1,9 @@
+output "region" { value = local.region }
+output "cluster_name" { value = module.eks.cluster_name }
+output "cluster_endpoint" { value = module.eks.cluster_endpoint }
+output "cluster_certificate_authority_data" { value = module.eks.cluster_certificate_authority_data }
+output "node_iam_role_name" { value = module.eks.node_iam_role_name }
+output "vpc_id" { value = module.vpc.vpc_id }
+output "private_subnet_ids" { value = module.vpc.private_subnets }
+output "api_keys_secret_name" { value = aws_secretsmanager_secret.api_keys.name }
+output "alb_certificate_arn" { value = local.self_signed ? aws_acm_certificate.alb[0].arn : var.alb_certificate_arn }

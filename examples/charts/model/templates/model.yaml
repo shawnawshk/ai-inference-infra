@@ -1,0 +1,53 @@
+{{- $m := .Values.model }}
+# ================= workers =================
+# Its own DGD, found by the Region's Frontend through the namespace prefix set in the ai-gateway chart.
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: {{ $m }}
+  namespace: {{ .Values.dynamoNamespace }}
+spec:
+  components:
+    - name: worker
+      type: decode
+      replicas: {{ .Values.workers.replicas }}
+      podTemplate:
+        spec:
+          terminationGracePeriodSeconds: {{ .Values.workers.terminationGracePeriodSeconds }}
+          {{- with .Values.workers.nodeSelector }}
+          nodeSelector: {{ toJson . }}
+          {{- end }}
+          {{- with .Values.workers.tolerations }}
+          tolerations: {{ toJson . }}
+          {{- end }}
+          containers:
+            - name: main
+              image: {{ .Values.workers.image }}
+              workingDir: /workspace
+              command: {{ toJson .Values.workers.command }}
+              args: {{ toJson (concat .Values.workers.args (list .Values.workers.modelNameArg $m)) }}
+              {{- with .Values.workers.resources }}
+              resources: {{ toJson . }}
+              {{- end }}
+---
+# ================= rule on the AI Gateway =================
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata:
+  name: {{ $m }}
+  namespace: {{ .Values.gatewayNamespace }}
+spec:
+  parentRefs:
+    - name: ai-gateway
+      kind: Gateway
+      group: gateway.networking.k8s.io
+  rules:
+    - matches:
+        - headers:
+            - type: Exact
+              name: x-ai-eg-model
+              value: {{ $m }}
+      timeouts:
+        request: {{ .Values.requestTimeout }}
+      backendRefs:
+        - name: this-region

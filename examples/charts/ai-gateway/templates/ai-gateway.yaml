@@ -1,0 +1,143 @@
+{{- $gw := .Values.gatewayNamespace }}
+{{- $dy := .Values.dynamoNamespace }}
+# Envoy proxy with a ClusterIP Service: the ALB in front (infra/platform) targets it by name.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ .Values.gatewayClassName }}-clusterip
+  namespace: {{ $gw }}
+spec:
+  # Authenticate every request before Agent Router's ext_proc, which answers some paths itself (e.g. /v1/models).
+  # Envoy Gateway puts custom_response (from responseOverride) ahead of api_key_auth, and Agent Router inserts its
+  # ext_proc ahead of custom_response - so without this, ext_proc runs before auth.
+  filterOrder:
+    - name: envoy.filters.http.api_key_auth
+      before: envoy.filters.http.custom_response
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: ClusterIP
+        name: {{ .Values.envoyServiceName }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ .Values.gatewayClassName }}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: {{ .Values.gatewayClassName }}-clusterip
+    namespace: {{ $gw }}
+---
+# ================= AI Gateway =================
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ai-gateway
+  namespace: {{ $gw }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClassName }}
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+# A Frontend answers 404 "Model not found" for a model with no workers. Turn that into a clear 503, so the caller
+# treats this Region as unavailable for the model and tries another Region.
+# One policy for the whole Gateway, not one per model: each per-model policy adds a filter to the Envoy listener,
+# so adding or removing a model would change the listener, and Envoy would then drain every existing connection and
+# cut in-flight long streams about 60 s later. With one policy, a new model only adds routes.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: model-unavailable
+  namespace: {{ $gw }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ai-gateway
+  responseOverride:
+    - match:
+        statusCodes:
+          - type: Value
+            value: 404
+      response:
+        statusCode: 503
+        contentType: application/json
+        body:
+          type: Inline
+          inline: '{"error":{"message":"this model is temporarily unavailable in this region","type":"model_unavailable","code":503}}'
+---
+# Every request must carry "Authorization: Bearer <key>" with a key from the Secret.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: api-keys
+  namespace: {{ $gw }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: ai-gateway
+  apiKeyAuth:
+    credentialRefs:
+      - group: ""
+        kind: Secret
+        name: {{ .Values.apiKeySecretName }}
+    extractFrom:
+      - headers:
+          - Authorization
+---
+# Where every model is served: this Region's Dynamo Frontend.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: this-region
+  namespace: {{ $gw }}
+spec:
+  endpoints:
+    - fqdn:
+        hostname: {{ .Values.frontend.name }}-frontend.{{ $dy }}.svc.cluster.local
+        port: 8000
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata:
+  name: this-region
+  namespace: {{ $gw }}
+spec:
+  schema:
+    name: OpenAI
+  backendRef:
+    name: this-region
+    kind: Backend
+    group: gateway.envoyproxy.io
+---
+# ================= Dynamo Frontend =================
+# Frontend-only DGD. Each model is its own DGD (model chart) in the same namespace.
+# By default the operator makes a Frontend see only its own DGD's workers (strict prefix mode).
+# Setting the prefix to the namespace and turning strict mode off lets it see every model's DGD here.
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: {{ .Values.frontend.name }}
+  namespace: {{ $dy }}
+spec:
+  components:
+    - name: Frontend
+      type: frontend
+      replicas: {{ .Values.frontend.replicas }}
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: {{ .Values.frontend.image }}
+              env:
+                - name: DYN_NAMESPACE_PREFIX
+                  value: {{ $dy }}
+                - name: DYN_NAMESPACE_PREFIX_STRICT
+                  value: "false"

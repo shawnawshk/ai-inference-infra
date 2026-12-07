@@ -1,0 +1,31 @@
+# The name clients put in the request body ("model": "..."). Lowercase letters, digits and hyphens.
+model: mocker-demo
+
+# Must match the ai-gateway chart.
+gatewayNamespace: ai-gateway
+dynamoNamespace: dynamo
+
+# Model workers. The default is the Dynamo mocker: it answers like a model but needs no GPU.
+# For a real model set the engine image, command and args, GPU resources, and a GPU node pool (values/qwen3-0-6b-sglang.yaml).
+workers:
+  replicas: 1
+  image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+  command: [python3, -m, dynamo.mocker]
+  args: [--model-path, Qwen/Qwen3-0.6B, --speedup-ratio, "1.0"]
+  # Flag that sets the name the worker registers with the Frontend (the "model" clients send). It is appended with
+  # the value of "model" above.  mocker: --model-name   SGLang / vLLM: --served-model-name
+  modelNameArg: --model-name
+  resources: {}
+  # Where workers run. GPU workers: nodeSelector {gpu-pool: gpu-small-spot} (or gpu-large-spot / gpu-cb) plus a
+  # toleration for the nvidia.com/gpu taint that every GPU node pool has.
+  # To pin one instance type, add node.kubernetes.io/instance-type (e.g. g6e.xlarge) next to gpu-pool. It must be a
+  # type the pool allows (its instance families), otherwise the pod stays Pending.
+  nodeSelector: {}
+  tolerations: []
+  # How long a worker keeps serving in-flight requests after it is told to stop (for example when a Spot node is
+  # drained on its 2-minute interruption notice). Keep this under ~100s.
+  terminationGracePeriodSeconds: 90
+
+# Longest a single request may run, including a full streamed answer. Must be longer than the longest generation.
+# (Agent Router defaults to 60s, which cuts long streams.)
+requestTimeout: 600s

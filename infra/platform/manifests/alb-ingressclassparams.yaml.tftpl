@@ -1,0 +1,14 @@
+# Load balancer settings for the Region endpoint (EKS Auto Mode ALB).
+apiVersion: eks.amazonaws.com/v1
+kind: IngressClassParams
+metadata:
+  name: ai-gateway-alb
+spec:
+  scheme: ${scheme}
+  loadBalancerName: ${alb_name}   # fixed name, so the endpoint is easy to find
+  certificateARNs: ["${certificate_arn}"]
+  inboundCIDRs: ${jsonencode(source_cidrs)}
+  loadBalancerAttributes:
+    # The default 60 s cuts requests that stay silent longer (slow first token, long non-streaming answers).
+    - key: idle_timeout.timeout_seconds
+      value: "600"

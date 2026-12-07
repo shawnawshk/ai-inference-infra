@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ai-gateway
+description: Install once per Region - the AI Gateway (Envoy Gateway + Agent Router) with API key auth, and the Dynamo Frontend that serves every model in the Region.
+type: application
+version: 0.1.0

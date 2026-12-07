@@ -1,0 +1,33 @@
+# GPU Spot pool: small GPUs (tests, small models). The taint keeps everything that does not tolerate it (AI Gateway, Frontend) off GPU nodes.
+# One list of instance families for every Region: a family a Region doesn't offer is simply never launched there.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: gpu-small-spot
+spec:
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 5m
+  template:
+    metadata:
+      labels:
+        gpu-pool: gpu-small-spot
+    spec:
+      nodeClassRef:
+        group: eks.amazonaws.com
+        kind: NodeClass
+        name: gpu
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot"]
+        - key: eks.amazonaws.com/instance-family
+          operator: In
+          values: ["g6", "g6e", "g5"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]

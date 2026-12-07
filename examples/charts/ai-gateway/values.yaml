@@ -1,0 +1,19 @@
+# The defaults match what infra/platform creates (SETUP.md section 6). Change them only together with infra/platform.
+
+gatewayNamespace: ai-gateway        # created by infra/platform; the API key Secret is synced here
+dynamoNamespace: dynamo             # Dynamo Frontend and every model's workers
+
+# GatewayClass (and its EnvoyProxy) that creates the Envoy proxies. One per cluster.
+gatewayClassName: ai-platform
+
+# Name of the Envoy Service of the AI Gateway. The ALB (infra/platform) points at this name.
+envoyServiceName: ai-gateway-envoy
+
+# Dynamo Frontend: one per Region, serves all models whose workers run in dynamoNamespace.
+frontend:
+  name: llm                         # DGD name; the Service is <name>-frontend on port 8000
+  replicas: 1
+  image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+
+# Secret with this Region's API keys, written by External Secrets Operator from Secrets Manager (infra/platform).
+apiKeySecretName: ai-gateway-api-keys

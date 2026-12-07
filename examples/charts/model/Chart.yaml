@@ -1,0 +1,5 @@
+apiVersion: v2
+name: model
+description: Install once per model per Region - the model's Dynamo workers and its route on the AI Gateway.
+type: application
+version: 0.1.0

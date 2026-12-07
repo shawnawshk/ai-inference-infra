@@ -1,0 +1,29 @@
+# Capacity Block pool (reserved floor). Only created once a reservation ID is given.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: gpu-cb
+spec:
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: Never   # pre-paid: never give it back early
+  template:
+    metadata:
+      labels:
+        gpu-pool: gpu-cb
+    spec:
+      nodeClassRef:
+        group: eks.amazonaws.com
+        kind: NodeClass
+        name: gpu-cb
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["reserved"]
+        - key: eks.amazonaws.com/instance-family
+          operator: In
+          values: ["p6-b300", "p5", "p5e", "p5en"]

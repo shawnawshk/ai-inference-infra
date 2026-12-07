@@ -1,0 +1,20 @@
+# A real small model: Qwen/Qwen3-0.6B on SGLang through Dynamo, one GPU from the GPU Spot pool (g6 / g6e / g5).
+# The image includes SGLang 0.5.23. The model weights are downloaded from Hugging Face when the worker starts.
+# First start takes about 10 minutes: a GPU node comes up, and the image is large.
+model: qwen3-0-6b
+workers:
+  replicas: 1
+  image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.7.0
+  command: [python3, -m, dynamo.sglang]
+  args: [--model-path, Qwen/Qwen3-0.6B, --tp, "1", --page-size, "16", --trust-remote-code]
+  modelNameArg: --served-model-name
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+  nodeSelector:
+    gpu-pool: gpu-small-spot
+    # node.kubernetes.io/instance-type: g6e.xlarge   # optional: pin one instance type (must be in the pool's families)
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
